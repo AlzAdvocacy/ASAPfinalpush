@@ -94,7 +94,7 @@ body { font-size: 1.0625rem; background: var(--surface-wash); }
 }
 .clock__tile:first-child .clock__num { color: var(--alz-gold); }
 .clock__unit { font-size: 0.75rem; font-weight: var(--fw-bold); letter-spacing: var(--ls-caps); text-transform: uppercase; color: var(--text-on-dark-muted); }
-.clock__note { margin: var(--space-3) 0 0; font-size: 0.875rem; color: var(--text-on-dark-muted); }
+.clock__note { margin: var(--space-3) 0 0; font-size: 0.9375rem; line-height: 1.45; color: rgb(255 255 255 / 0.88); }
 .clock__thanks-title { margin: 0 0 var(--space-2); font-size: 1.5rem; font-weight: var(--fw-extrabold); color: #fff; line-height: 1.2; }
 .clock__thanks { margin: 0; color: var(--text-on-dark-muted); line-height: 1.5; }
 

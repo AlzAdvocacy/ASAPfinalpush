@@ -17,7 +17,7 @@ export const CONTENT = {
   // The line under the heading. The first entry whose daysLeft is at or above
   // the days left after today is used; "after" shows once the deadline passes.
   statusLines: [
-    { daysLeft: 2, text: 'Congress has until December 11 to act on a spending bill, and the year-end package that comes with it is our best chance to get the ASAP Act signed into law this year.' },
+    { daysLeft: 2, text: 'Congress has until December 11 to pass a funding bill, and the year-end package that comes with it is our best chance to get the ASAP Act signed into law this year.' },
     { daysLeft: 1, text: 'Tomorrow is the last day. The year-end package is our best chance to get the ASAP Act signed into law this year.' },
     { daysLeft: 0, text: 'Today is the last day. Make your calls as early in the day as you can.' },
   ],
@@ -26,7 +26,7 @@ export const CONTENT = {
     text: 'The December 11 deadline has passed. Your advocacy staff partner will share what comes next for the ASAP Act.',
   },
   countdownLabel: 'Time left to get the ASAP Act into the year-end package',
-  countdownNote: 'Counts down to the end of the day Friday, December 11, Eastern time.',
+  countdownNote: 'Friday, December 11 is when Congress needs to pass its funding bill. The clock counts down to the end of that day, Eastern time.',
 
   // ------------------------------------------------------------- checklist
   checklist: {

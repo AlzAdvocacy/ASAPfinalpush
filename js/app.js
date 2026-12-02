@@ -6,13 +6,12 @@ import { CONTENT } from './content.js';
 import { icon, BADGE_ICONS } from './lib/icons.js';
 import { readJson, writeJson } from './lib/store.js';
 import {
-  dayKey, isDayKey, addDays, dayRange, longDate, shortDate, countdown, countdownWords, campaignDay, officesOpen,
+  dayKey, isDayKey, addDays, dayRange, longDate, shortDate, countdown, countdownWords, campaignDay,
 } from './lib/dates.js';
 import {
   sanitize, emptyState, setDone, isDone, doneOn, tally, streak, badges, newBadges, typeOf, ACTION_TYPES,
 } from './lib/progress.js';
-import { parseDistricts, delegationFor, districtLabel } from './lib/members.js';
-import { callSlots, callScript, shortName, fullName, formatPhone, telLink, fillTemplate } from './lib/script.js';
+import { callSlots, fillTemplate } from './lib/checklist.js';
 import { pickForDay, bonusForDay, statusLine } from './lib/daily.js';
 import { firstReminderDay, buildIcs, googleCalendarUrl } from './lib/ics.js';
 import { drawImpactCard, canvasToBlob } from './lib/sharecard.js';
@@ -35,22 +34,15 @@ let prefs = cleanPrefs(preview ? {} : readJson(PREFS_KEY, {}));
 let today = preview || dayKey();
 let over = false;
 
-let memberData = null;
-let campaign = null;
-let delegation = null;
-const lookup = { status: 'idle', options: [], zip: '' };
-const zipShards = new Map();
-
-const ui = { open: new Set(), scriptSlot: null, shareTab: 'text' };
+const ui = { open: new Set(), shareTab: 'text' };
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const deadlineMs = new Date(CONFIG.deadline).getTime();
 
 function cleanPrefs(saved) {
   const p = saved && typeof saved === 'object' ? saved : {};
   return {
-    zip: /^\d{5}$/.test(p.zip) ? p.zip : '',
-    pick: /^[A-Z]{2}\d{1,2}$/.test(p.pick) ? p.pick : '',
-    story: typeof p.story === 'string' ? p.story.slice(0, 300) : '',
+    // True for advocates in D.C. or a U.S. territory, who have 1 office to call.
+    oneCall: p.oneCall === true,
     remindAt: /^\d{2}:\d{2}$/.test(p.remindAt) ? p.remindAt : '',
   };
 }
@@ -63,17 +55,15 @@ function savePrefs() {
 }
 
 const shareLink = () => CONFIG.shareUrl || `${location.origin}${location.pathname}`;
-const socialLink = () => (CONFIG.socialUrl && prefs.zip ? `${CONFIG.socialUrl}${CONFIG.socialUrl.includes('?') ? '&' : '?'}zip=${prefs.zip}` : CONFIG.socialUrl);
 const day = () => campaignDay(today, CONFIG.firstDay, CONFIG.lastDay);
 const talkingPoint = () => pickForDay(CONTENT.talkingPoints, today, CONFIG.firstDay);
 const bonus = () => bonusForDay(CONTENT.bonus, today, CONFIG.firstDay, { videoUrl: CONFIG.videoUrl });
-const knownMembers = () => callSlots(delegation).map((slot) => slot.member).filter(Boolean);
 
 // ------------------------------------------------------- today's checklist
 
 /** The actions on today's list, each with the ids that get checked off. */
 function actionList() {
-  const list = [{ key: 'call', ids: callSlots(delegation).map((slot) => slot.id) }];
+  const list = [{ key: 'call', ids: callSlots(prefs.oneCall).map((slot) => slot.id) }];
   if (CONFIG.letterUrl) list.push({ key: 'letter', ids: ['letter'] });
   if (CONFIG.socialUrl) list.push({ key: 'social', ids: ['social'] });
   list.push({ key: 'share', ids: ['share'] });
@@ -100,7 +90,7 @@ function renderStatic() {
   $('#clock-note').textContent = CONTENT.countdownNote;
   $('#today-title').textContent = CONTENT.checklist.title;
   $('#today-resets').textContent = CONTENT.checklist.resets;
-  $('#footer-text').innerHTML = [CONTENT.footer.privacy, CONTENT.footer.data, CONTENT.footer.help]
+  $('#footer-text').innerHTML = [CONTENT.footer.privacy, CONTENT.footer.help]
     .map((line) => `<p>${esc(line)}</p>`).join('');
 }
 
@@ -184,107 +174,25 @@ const linkButton = (href, label, style = 'primary') =>
 
 // ---- call
 
-function renderMembersBox() {
-  const words = CONTENT.members;
-  if (delegation) {
-    const notes = [];
-    if (delegation.vacant) notes.push(words.vacant);
-    if (!delegation.senators.length) notes.push(words.noSenators);
-    return `<div class="members is-found">
-      <p class="members__found">${icon('check', 18)}<span>ZIP code ${esc(prefs.zip)}: ${esc(districtLabel(memberData, delegation.state, delegation.district))}</span></p>
-      ${notes.map((note) => `<p class="members__note">${esc(note)}</p>`).join('')}
-      <button type="button" class="alz-btn alz-btn--ghost alz-btn--sm" data-change-zip data-fid="zip-change">${esc(words.change)}</button>
-    </div>`;
-  }
-  if (lookup.status === 'choose') {
-    return `<div class="members">
-      <p class="members__intro">${esc(words.choose)}</p>
-      <div class="members__options">${lookup.options.map(({ state, district }) => {
-    const d = delegationFor(memberData, state, district);
-    const name = d.rep ? fullName(d.rep) : 'Vacant seat';
-    return `<button type="button" class="members__option" data-pick="${state}${district}"><strong>${esc(name)}</strong><span>${esc(districtLabel(memberData, state, district))}</span></button>`;
-  }).join('')}</div>
-      <p class="members__note"><a href="${esc(CONFIG.findYourRepUrl)}" target="_blank" rel="noopener">${esc(words.unsure)}</a></p>
-      <button type="button" class="alz-btn alz-btn--ghost alz-btn--sm" data-change-zip data-fid="zip-change">${esc(words.change)}</button>
-    </div>`;
-  }
-  const message = lookup.status === 'notfound' ? words.notFound : lookup.status === 'error' ? words.error : '';
-  return `<form class="members" id="zip-form" novalidate>
-    <p class="members__title">${esc(words.title)}</p>
-    <p class="members__intro">${esc(words.intro)}</p>
-    <div class="members__row">
-      <label class="visually-hidden" for="zip-input">${esc(words.label)}</label>
-      <input class="alz-input members__input" id="zip-input" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="5" pattern="[0-9]{5}" placeholder="ZIP code" value="${esc(lookup.zip)}" data-fid="zip-input"${message ? ' aria-describedby="zip-message"' : ''}>
-      <button type="submit" class="alz-btn alz-btn--secondary alz-btn--md" data-fid="zip-submit"${lookup.status === 'loading' ? ' disabled' : ''}>${esc(words.button)}</button>
-    </div>
-    ${message ? `<p class="members__message" id="zip-message" role="alert">${esc(message)}</p>` : ''}
-    <p class="members__privacy">${esc(words.privacy)}</p>
-  </form>`;
-}
-
-function scriptSlot() {
-  const slots = callSlots(delegation).filter((slot) => slot.member);
-  if (!slots.length) return null;
-  return slots.find((slot) => slot.id === ui.scriptSlot)
-    || slots.find((slot) => !isDone(record, today, slot.id))
-    || slots[0];
-}
-
-function scriptLines() {
-  const slot = scriptSlot();
-  return callScript({ member: slot?.member || null, campaign, talkingPoint: talkingPoint()?.say || '', story: prefs.story });
-}
-
-function renderScriptBox() {
-  const words = CONTENT.actions.call;
-  const slots = callSlots(delegation).filter((slot) => slot.member);
-  const current = scriptSlot();
-  const pills = slots.length > 1
-    ? `<div class="pills" role="group" aria-label="Choose whose script to show">${slots.map((slot) =>
-      `<button type="button" class="pill${slot.id === current.id ? ' is-on' : ''}" data-script-slot="${slot.id}" data-fid="pill-${slot.id}" aria-pressed="${slot.id === current.id}">${esc(shortName(slot.member))}</button>`).join('')}</div>`
-    : '';
-  return `<div class="script" id="script-box">
-    <div class="script__head"><h4 class="script__title">${esc(words.scriptTitle)}${current ? ` for ${esc(shortName(current.member))}` : ''}</h4>${pills}</div>
-    <div class="script__lines">${scriptLines().map((line) => (line.kind === 'point'
-    ? `<p class="script__line script__line--point"><span class="script__tag">${esc(CONTENT.talkingPointTitle)}</span>${esc(line.text)}</p>`
-    : `<p class="script__line script__line--${line.kind}">${esc(line.text)}</p>`)).join('')}</div>
-    <button type="button" class="alz-btn alz-btn--secondary alz-btn--sm" data-copy="script" data-fid="copy-script">${icon('copy', 16)}<span>Copy the Script</span></button>
-  </div>`;
-}
-
 function renderCallBody() {
   const words = CONTENT.actions.call;
-  const slots = callSlots(delegation);
-  const rows = slots.map((slot) => {
-    const phone = slot.member?.phone;
-    return `<li class="callrow${isDone(record, today, slot.id) ? ' is-done' : ''}">
-      <div class="callrow__who"><strong>${esc(slot.label)}</strong>${phone ? `<a class="callrow__phone" href="${telLink(phone)}">${icon('call', 16)}${esc(formatPhone(phone))}</a>` : ''}</div>
+  const rows = callSlots(prefs.oneCall).map((slot) => `<li class="callrow${isDone(record, today, slot.id) ? ' is-done' : ''}">
+      <strong class="callrow__who">${esc(slot.label)}</strong>
       ${doneControl(slot.id, words.done)}
-    </li>`;
-  }).join('');
-  const direct = delegation
-    ? `<p class="action__hint">${esc(words.directIntro)}</p>`
-    : `<p class="action__hint">${esc(words.switchboardIntro)} <a class="callrow__phone" href="${telLink(CONFIG.switchboard)}">${icon('call', 16)}${esc(formatPhone(CONFIG.switchboard))}</a></p>`;
+    </li>`).join('');
   return `
     <p class="action__why">${esc(words.why)}</p>
-    ${CONFIG.callUrl ? `${stepsList(words.steps)}<div class="action__buttons">${linkButton(CONFIG.callUrl, words.button)}</div>` : ''}
-    <div id="members-box">${renderMembersBox()}</div>
-    <h4 class="action__sub">${esc(CONFIG.callUrl ? words.directTitle : 'Dial Each Office')}</h4>
-    ${direct}
-    ${officesOpen(new Date()) ? '' : `<p class="action__hint action__hint--note">${esc(words.afterHours)}</p>`}
+    ${stepsList(words.steps)}
+    ${CONFIG.callUrl ? `<div class="action__buttons">${linkButton(CONFIG.callUrl, words.button)}</div>` : ''}
+    <h4 class="action__sub">${esc(words.checkTitle)}</h4>
     <ul class="calls">${rows}</ul>
-    ${renderScriptBox()}
-    <div class="story">
-      <label class="alz-label" for="story-input">${esc(words.storyLabel)}</label>
-      <textarea class="alz-textarea" id="story-input" maxlength="300" rows="2" placeholder="${esc(words.storyPlaceholder)}" data-fid="story-input">${esc(prefs.story)}</textarea>
-      <p class="alz-hint">${esc(words.storyHint)}</p>
-    </div>`;
+    <button type="button" class="alz-btn alz-btn--ghost alz-btn--sm calls__switch" data-one-call data-fid="one-call">${esc(prefs.oneCall ? words.threeCalls : words.oneCall)}</button>`;
 }
 
 // ---- share
 
 function shareMessage(tab = ui.shareTab) {
-  const fill = (template) => fillTemplate(template, { link: shareLink(), story: prefs.story });
+  const fill = (template) => fillTemplate(template, { link: shareLink() });
   if (tab === 'email') return { subject: CONTENT.shareMessages.emailSubject, body: fill(CONTENT.shareMessages.email) };
   return { subject: '', body: fill(CONTENT.shareMessages[tab]) };
 }
@@ -307,22 +215,13 @@ function renderShareBox() {
 // ---- extra credit
 
 function renderBonusLinks(entry) {
-  const members = knownMembers();
-  const needZip = '<p class="action__hint">Enter your ZIP code in the call action above and links to your Members of Congress show up here.</p>';
+  const button = (attrs, label) => `<div class="action__buttons"><button type="button" class="alz-btn alz-btn--primary alz-btn--md" ${attrs}>${label}</button></div>`;
   switch (entry.kind) {
-    case 'reminder': return '<div class="action__buttons"><button type="button" class="alz-btn alz-btn--primary alz-btn--md" data-jump="reminder" data-fid="jump-reminder">Set My Reminder</button></div>';
-    case 'card': return '<div class="action__buttons"><button type="button" class="alz-btn alz-btn--primary alz-btn--md" data-open-card data-fid="bonus-card">Open My Impact Card</button></div>';
-    case 'invite': return '<div class="action__buttons"><button type="button" class="alz-btn alz-btn--primary alz-btn--md" data-jump="share" data-fid="jump-share">Open the Invitation</button></div>';
-    case 'story': return '<div class="action__buttons"><button type="button" class="alz-btn alz-btn--primary alz-btn--md" data-jump="story" data-fid="jump-story">Write My Sentence</button></div>';
+    case 'reminder': return button('data-jump="reminder" data-fid="jump-reminder"', 'Set My Reminder');
+    case 'card': return button('data-open-card data-fid="bonus-card"', 'Open My Impact Card');
+    case 'invite': return button('data-jump="share" data-fid="jump-share"', 'Open the Invitation');
     case 'video': return `<div class="action__buttons">${linkButton(CONFIG.videoUrl, 'Open the Video Page')}</div>`;
-    case 'website': {
-      const links = members.filter((m) => m.url).map((m) => linkButton(m.url, `${m.name}’s Website`, 'secondary'));
-      return links.length ? `<div class="action__buttons action__buttons--stack">${links.join('')}</div>` : needZip;
-    }
-    case 'x': {
-      const links = members.filter((m) => m.x).map((m) => linkButton(`https://x.com/${m.x}`, `${m.name} on X`, 'secondary'));
-      return links.length ? `<div class="action__buttons action__buttons--stack">${links.join('')}</div>` : needZip;
-    }
+    case 'find': return CONFIG.findMembersUrl ? `<div class="action__buttons">${linkButton(CONFIG.findMembersUrl, 'Find My Members of Congress', 'secondary')}</div>` : '';
     default: return '';
   }
 }
@@ -337,7 +236,7 @@ function renderActionBody(key) {
   }
   const words = CONTENT.actions[key];
   const middle = key === 'letter' ? `<div class="action__buttons">${linkButton(CONFIG.letterUrl, words.button)}</div>`
-    : key === 'social' ? `<div class="action__buttons">${linkButton(socialLink(), words.button)}</div>`
+    : key === 'social' ? `<div class="action__buttons">${linkButton(CONFIG.socialUrl, words.button)}</div>`
       : renderShareBox();
   return `<p class="action__why">${esc(words.why)}</p>${stepsList(words.steps)}${middle}<div class="action__done">${doneControl(key, words.done)}</div>`;
 }
@@ -612,78 +511,6 @@ async function copyText(text, message) {
   toast(message, 3000);
 }
 
-// ---- finding the advocate's members
-
-async function loadMembers() {
-  if (memberData && campaign) return;
-  const get = async (path) => {
-    const res = await fetch(path);
-    if (!res.ok) throw new Error(`${path}: ${res.status}`);
-    return res.json();
-  };
-  [memberData, campaign] = await Promise.all([get('data/members.json'), get('data/campaign.json')]);
-}
-
-async function loadShard(digit) {
-  if (!zipShards.has(digit)) {
-    const res = await fetch(`data/zips/${digit}.json`);
-    if (!res.ok) throw new Error(`ZIP file ${digit}: ${res.status}`);
-    zipShards.set(digit, await res.json());
-  }
-  return zipShards.get(digit);
-}
-
-function redrawAfterLookup() {
-  refresh(renderMeter, renderActions, renderImpact);
-}
-
-async function findMembers(zip, pickKey = '') {
-  lookup.zip = zip;
-  lookup.status = 'loading';
-  let districts;
-  try {
-    await loadMembers();
-    districts = parseDistricts((await loadShard(zip[0]))[zip]);
-  } catch {
-    lookup.status = 'error';
-    redrawAfterLookup();
-    return;
-  }
-  if (!districts.length) {
-    lookup.status = 'notfound';
-    redrawAfterLookup();
-    return;
-  }
-  const chosen = districts.length === 1 ? districts[0]
-    : districts.find(({ state, district }) => `${state}${district}` === pickKey);
-  if (!chosen) {
-    lookup.status = 'choose';
-    lookup.options = districts;
-    redrawAfterLookup();
-    return;
-  }
-  delegation = delegationFor(memberData, chosen.state, chosen.district);
-  lookup.status = 'found';
-  prefs.zip = zip;
-  prefs.pick = `${chosen.state}${chosen.district}`;
-  savePrefs();
-  ui.scriptSlot = null;
-  redrawAfterLookup();
-}
-
-function forgetMembers() {
-  delegation = null;
-  lookup.status = 'idle';
-  lookup.options = [];
-  lookup.zip = '';
-  prefs.zip = '';
-  prefs.pick = '';
-  savePrefs();
-  redrawAfterLookup();
-  const input = $('#zip-input');
-  if (input) input.focus({ preventScroll: true });
-}
-
 // ---- reminder
 
 function reminderDetails() {
@@ -759,31 +586,30 @@ document.addEventListener('click', async (event) => {
     check(data.done, true);
   } else if (data.undo) {
     check(data.undo, false);
-  } else if (data.scriptSlot) {
-    ui.scriptSlot = data.scriptSlot;
-    refresh(() => { $('#script-box').outerHTML = renderScriptBox(); });
   } else if (data.shareTab) {
     ui.shareTab = data.shareTab;
     refresh(() => { $('#share-box').outerHTML = renderShareBox(); });
-  } else if (data.copy === 'script') {
-    copyText(scriptLines().map((line) => line.text).join('\n\n'), 'Script copied.');
   } else if (data.copy === 'share') {
     const { subject, body } = shareMessage();
     copyText(subject ? `${subject}\n\n${body}` : body, 'Message copied. Paste it wherever you like.');
   } else if ('nativeShare' in data) {
     try { await navigator.share({ text: shareMessage('social').body }); } catch { /* the advocate closed the share sheet */ }
-  } else if (data.pick) {
-    findMembers(lookup.zip, data.pick);
-  } else if ('changeZip' in data) {
-    forgetMembers();
+  } else if ('oneCall' in data) {
+    prefs.oneCall = !prefs.oneCall;
+    savePrefs();
+    // Re-judge today against the new list, so "everything done" stays honest.
+    const ids = checklistIds();
+    if (record.days[today]) {
+      record = { v: 1, days: { ...record.days, [today]: { ...record.days[today], perfect: ids.every((id) => isDone(record, today, id)) } } };
+      saveRecord();
+    }
+    refresh(renderMeter, renderActions, renderImpact);
   } else if (data.jump === 'reminder') {
     const panel = $('#reminder');
     panel.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
     ($('#remind-at') || panel).focus({ preventScroll: true });
   } else if (data.jump === 'share') {
     openAction('share');
-  } else if (data.jump === 'story') {
-    openAction('call', '#story-input');
   } else if ('openCard' in data) {
     openCard();
   } else if (data.remind) {
@@ -806,27 +632,8 @@ document.addEventListener('click', async (event) => {
   }
 });
 
-document.addEventListener('submit', (event) => {
-  if (event.target.id !== 'zip-form') return;
-  event.preventDefault();
-  const zip = $('#zip-input').value.trim();
-  if (!/^\d{5}$/.test(zip)) {
-    lookup.zip = zip;
-    lookup.status = 'notfound';
-    refresh(renderActions);
-    return;
-  }
-  findMembers(zip);
-});
-
 document.addEventListener('input', (event) => {
-  if (event.target.id === 'story-input') {
-    prefs.story = event.target.value.slice(0, 300);
-    savePrefs();
-    $('#script-box').outerHTML = renderScriptBox();
-  } else if (event.target.id === 'zip-input') {
-    event.target.value = event.target.value.replace(/\D/g, '').slice(0, 5);
-  } else if (event.target.id === 'remind-at' && /^\d{2}:\d{2}$/.test(event.target.value)) {
+  if (event.target.id === 'remind-at' && /^\d{2}:\d{2}$/.test(event.target.value)) {
     prefs.remindAt = event.target.value;
     savePrefs();
   }
@@ -850,7 +657,6 @@ function tick() {
     over = nowOver;
     if (newDay) {
       ui.open.clear();
-      ui.scriptSlot = null;
       const first = actionList().find(({ ids }) => doneCount(ids) < ids.length);
       if (first) ui.open.add(first.key);
     }
@@ -868,12 +674,6 @@ function start() {
   renderAll();
   setInterval(tick, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
-
-  // A ZIP code in the link (?zip=60614) fills it in, so an email can skip that step.
-  const linkedZip = params.get('zip');
-  if (/^\d{5}$/.test(linkedZip || '')) findMembers(linkedZip, linkedZip === prefs.zip ? prefs.pick : '');
-  else if (prefs.zip) findMembers(prefs.zip, prefs.pick);
-  else loadMembers().catch(() => { /* loaded again when a ZIP code is entered */ });
 }
 
 start();

@@ -1,5 +1,5 @@
 // Checks for the parts of the tool that work things out: days, the tally,
-// streaks, badges, the call script and the calendar reminder.
+// streaks, badges, the daily content and the calendar reminder.
 // Run with:  npm test
 
 import { test } from 'node:test';
@@ -7,21 +7,16 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
 import {
-  dayKey, isDayKey, addDays, daysBetween, dayRange, countdown, countdownWords, campaignDay, officesOpen,
+  dayKey, isDayKey, addDays, daysBetween, dayRange, countdown, countdownWords, campaignDay,
 } from '../js/lib/dates.js';
 import {
   emptyState, sanitize, setDone, isDone, doneOn, tally, streak, badges, newBadges, typeOf,
 } from '../js/lib/progress.js';
-import { callSlots, callScript, isSupporter, leaderRole, formatPhone, telLink, fillTemplate, shortName } from '../js/lib/script.js';
+import { callSlots, fillTemplate } from '../js/lib/checklist.js';
 import { pickForDay, bonusForDay, statusLine } from '../js/lib/daily.js';
 import { firstReminderDay, buildIcs, googleCalendarUrl } from '../js/lib/ics.js';
-import { parseDistricts, delegationFor } from '../js/lib/members.js';
 import { CONFIG } from '../js/config.js';
 import { CONTENT } from '../js/content.js';
-
-const json = async (file) => JSON.parse(await readFile(new URL(`../${file}`, import.meta.url), 'utf8'));
-const members = await json('data/members.json');
-const campaign = await json('data/campaign.json');
 
 const CHECKLIST = ['call-rep', 'call-sen1', 'call-sen2', 'letter', 'social', 'share', 'bonus'];
 const checkAll = (state, day, ids) => ids.reduce((s, id) => setDone(s, day, id, true, { now: 1, checklist: CHECKLIST }), state);
@@ -65,13 +60,6 @@ test('the push is numbered from its first day to its last', () => {
   assert.deepEqual(campaignDay('2026-12-11', CONFIG.firstDay, CONFIG.lastDay), { number: 10, total: 10, daysLeft: 0, phase: 'during' });
   assert.equal(campaignDay('2026-12-12', CONFIG.firstDay, CONFIG.lastDay).phase, 'after');
   assert.equal(campaignDay('2026-12-01', CONFIG.firstDay, CONFIG.lastDay).phase, 'before');
-});
-
-test('offices count as open on weekdays from 9 to 6 Eastern', () => {
-  assert.equal(officesOpen(new Date('2026-12-07T14:00:00-05:00')), true);
-  assert.equal(officesOpen(new Date('2026-12-07T08:59:00-05:00')), false);
-  assert.equal(officesOpen(new Date('2026-12-07T18:00:00-05:00')), false);
-  assert.equal(officesOpen(new Date('2026-12-05T12:00:00-05:00')), false); // Saturday
 });
 
 // ------------------------------------------------------- tally and streaks
@@ -151,105 +139,26 @@ test('a damaged saved record is cleaned up, not trusted', () => {
   assert.deepEqual(cleaned, { v: 1, days: { '2026-12-02': { done: { letter: 12 }, perfect: false } } });
 });
 
-// ------------------------------------------------------------ call script
+// ------------------------------------------------------------ the checklist
 
-const il5 = delegationFor(members, 'IL', '5');
-const text = (lines) => lines.map((line) => line.text).join(' ');
-
-test('without a ZIP code there are 3 unnamed calls', () => {
-  assert.deepEqual(callSlots(null).map((slot) => slot.id), ['call-rep', 'call-sen1', 'call-sen2']);
-  const script = text(callScript({ campaign, talkingPoint: 'A point.' }));
-  assert.match(script, /ask my Member of Congress to encourage leadership to include the ASAP Act in the year-end package/);
-  assert.match(script, /A point\./);
-  assert.match(script, /\[Add one sentence about why this matters to you\.\]/);
+test('most advocates have 3 calls, and D.C. and the territories have 1', () => {
+  assert.deepEqual(callSlots().map((slot) => slot.id), ['call-rep', 'call-sen1', 'call-sen2']);
+  assert.deepEqual(callSlots(true).map((slot) => slot.id), ['call-rep']);
+  for (const slot of [...callSlots(), ...callSlots(true)]) assert.ok(slot.label);
 });
 
-test('with a ZIP code the calls are named and the script names the bill for that chamber', () => {
-  const slots = callSlots(il5);
-  assert.equal(slots.length, 3);
-  assert.equal(slots[0].member.chamber, 'house');
-  const house = text(callScript({ member: slots[0].member, campaign }));
-  assert.match(house, new RegExp(`ask ${shortName(slots[0].member)} to encourage leadership to include the ASAP Act, H\\.R\\. 6130, in the year-end package`));
-  const senate = text(callScript({ member: slots[1].member, campaign }));
-  assert.match(senate, /the ASAP Act, S\. 3267,/);
-  assert.ok(!/Rep\./.test(house + senate), 'titles are spelled out');
-});
-
-test('supporters are thanked and leaders are asked directly', () => {
-  const find = (id) => Object.values(members.states).flatMap((st) => [...st.sen, ...Object.values(st.rep)]).find((m) => m.id === id);
-  const sponsor = find('B001260'); // sponsor of H.R. 6130
-  assert.ok(isSupporter(sponsor, campaign));
-  assert.match(text(callScript({ member: sponsor, campaign })), /Please thank Representative Buchanan for supporting the bill\./);
-
-  const speaker = find('J000299');
-  assert.equal(leaderRole(speaker, campaign).role, 'Speaker of the House');
-  const direct = text(callScript({ member: speaker, campaign }));
-  assert.match(direct, /ask Representative Johnson to include the ASAP Act, H\.R\. 6130, in the year-end package/);
-  assert.ok(!/encourage leadership/.test(direct));
-
-  // A House cosponsor who has since moved to the Senate is judged by the Senate list.
-  const moved = find('H001082');
-  assert.equal(moved.chamber, 'senate');
-  assert.equal(isSupporter(moved, campaign), campaign.supporters.senate.includes('H001082'));
-});
-
-test('the advocate\'s own sentence replaces the placeholder', () => {
-  const script = text(callScript({ member: il5.rep, campaign, story: '  My mom was diagnosed late. ' }));
-  assert.match(script, /My mom was diagnosed late\./);
-  assert.ok(!script.includes('[Add one sentence'));
-  const message = fillTemplate(CONTENT.shareMessages.text, { link: 'https://example.org/', story: 'My mom was diagnosed late.' });
-  assert.ok(message.includes('https://example.org/'));
-  assert.ok(message.includes('My mom was diagnosed late.'));
-  assert.ok(!message.includes('[LINK]') && !message.includes('[Add a line'));
-  assert.ok(fillTemplate(CONTENT.shareMessages.email, { link: 'x' }).includes('[Add a line or two about why this matters to you.]'));
-});
-
-test('phone numbers are shown and dialed in the usual U.S. way', () => {
-  assert.equal(formatPhone('202-224-3121'), '(202) 224-3121');
-  assert.equal(telLink('202-224-3121'), 'tel:+12022243121');
-  assert.equal(telLink('nope'), '');
-  assert.equal(telLink(CONFIG.switchboard), 'tel:+12022243121');
-});
-
-test('areas with no senators or a vacant House seat get a shorter list', () => {
-  const dc = delegationFor(members, 'DC', '0');
-  assert.deepEqual(callSlots(dc).map((slot) => slot.id), ['call-rep']);
-  assert.equal(callSlots(dc)[0].member.title, 'Delegate');
-  const [state, district] = [members.vacant[0].slice(0, 2), members.vacant[0].slice(2)];
-  const vacant = delegationFor(members, state, district);
-  assert.deepEqual(callSlots(vacant).map((slot) => slot.id), ['call-sen1', 'call-sen2']);
-});
-
-// ----------------------------------------------------------------- data
-
-test('every member has a chamber, a spelled-out title and a usable phone number', () => {
-  const all = Object.values(members.states).flatMap((st) => [...st.sen, ...Object.values(st.rep)]);
-  assert.ok(all.length > 520);
-  for (const m of all) {
-    assert.ok(['house', 'senate'].includes(m.chamber), m.id);
-    assert.ok(['Senator', 'Representative', 'Delegate', 'Resident Commissioner'].includes(m.title), m.id);
-    assert.ok(telLink(m.phone), `${m.id} phone`);
-    if (m.url) assert.match(m.url, /^https:\/\/[a-z0-9.-]+\.(house|senate)\.gov/);
-    if (m.x) assert.match(m.x, /^[A-Za-z0-9_]{1,15}$/);
+test('the invitations carry the address of the page', () => {
+  for (const key of ['text', 'email', 'social']) {
+    const message = fillTemplate(CONTENT.shareMessages[key], { link: 'https://example.org/push/' });
+    assert.ok(message.includes('https://example.org/push/'), key);
+    assert.ok(!message.includes('[LINK]'), key);
   }
+  assert.ok(fillTemplate(CONTENT.shareMessages.text, { link: 'x' }).includes('[Add a line about why this matters to you.]'));
 });
 
-test('the campaign lists point at real members', () => {
-  const ids = new Set(Object.values(members.states).flatMap((st) => [...st.sen, ...Object.values(st.rep)]).map((m) => m.id));
-  for (const leader of campaign.leaders) assert.ok(ids.has(leader.id), `${leader.name} is a current member`);
-  assert.ok(campaign.supporters.house.length > 200);
-  assert.ok(campaign.supporters.senate.length > 50);
-  assert.equal(new Set(campaign.supporters.house).size, campaign.supporters.house.length);
-});
-
-test('a ZIP code leads to its districts', async () => {
-  const alaska = await json('data/zips/9.json');
-  assert.deepEqual(parseDistricts(alaska['99501']), [{ state: 'AK', district: '0' }]);
-  // Some ZIP codes cover more than one district, and the advocate chooses.
-  const chicago = parseDistricts((await json('data/zips/6.json'))['60614']);
-  assert.ok(chicago.length > 1);
-  assert.ok(chicago.some(({ state, district }) => state === 'IL' && district === '5'));
-  assert.deepEqual(parseDistricts(undefined), []);
+test('the action links are full https addresses', () => {
+  assert.equal(CONFIG.callUrl, 'https://alz-action.quorum.us/CallASAP/');
+  for (const key of ['callUrl', 'letterUrl', 'socialUrl', 'findMembersUrl']) assert.match(CONFIG[key], /^https:\/\/[a-z0-9.-]+\//, key);
 });
 
 // ------------------------------------------------------ daily content
@@ -285,7 +194,7 @@ test('the line under the heading changes as the deadline nears', () => {
 });
 
 test('the words follow the house rules: no em dashes, no emoji, no "Rep."', async () => {
-  const files = ['js/content.js', 'js/lib/script.js', 'index.html', 'README.md'];
+  const files = ['js/content.js', 'js/lib/checklist.js', 'index.html', 'README.md'];
   for (const file of files) {
     const body = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
     assert.ok(!/[\u2013\u2014]/.test(body), `${file} has an en or em dash`);

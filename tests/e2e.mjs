@@ -2,7 +2,7 @@
 // this project): run `npm run test:e2e` on a machine that has it.
 //
 // Starts its own preview server, then checks the checklist, the tally, the
-// daily reset, the ZIP lookup, the celebrations and the deadline, with the
+// daily reset, the celebrations and the deadline, with the
 // browser's clock set to chosen days of the push.
 
 import { createRequire } from 'node:module';
@@ -92,7 +92,7 @@ try {
   });
 
   await step('the action links go where the settings say', async () => {
-    assert.equal(await page.getAttribute('#action-call a.alz-btn--primary', 'href'), 'https://alzimpact.org/ASAP');
+    assert.equal(await page.getAttribute('#action-call a.alz-btn--primary', 'href'), 'https://alz-action.quorum.us/CallASAP/');
     await page.click('[data-toggle="letter"]');
     assert.equal(await page.getAttribute('#action-letter a.alz-btn--primary', 'href'), 'https://alzimpact.org/ASAP_Act');
     await page.click('[data-toggle="social"]');
@@ -101,33 +101,11 @@ try {
     await page.click('[data-toggle="social"]');
   });
 
-  await step('a ZIP code names the calls and writes a script for each office', async () => {
+  await step('the call action sends advocates to the call page and nothing else', async () => {
     assert.match(await text(page, '.calls'), /Your representative.*Your first senator.*Your second senator/);
-    await page.fill('#zip-input', '99501');
-    await page.click('#zip-form button[type="submit"]');
-    await page.waitForSelector('.members.is-found');
-    const calls = await text(page, '.calls');
-    assert.match(calls, /Representative Nicholas J\. Begich III/);
-    assert.match(calls, /Senator Lisa Murkowski/);
-    assert.match(calls, /Senator Dan Sullivan/);
-    assert.match(await page.getAttribute('.callrow a', 'href'), /^tel:\+1202225\d{4}$/);
-    assert.match(await text(page, '#script-box'), /ask Representative Begich to encourage leadership to include the ASAP Act, H\.R\. 6130, in the year-end package/);
-    await page.click('[data-script-slot="call-sen1"]');
-    const senate = await text(page, '#script-box');
-    assert.match(senate, /ask Senator Murkowski .* the ASAP Act, S\. 3267,/);
-    assert.match(senate, /Please thank Senator Murkowski for supporting the bill\./);
-    assert.match(senate, /In a new bipartisan poll, 89% of midterm voters support the ASAP Act\./);
-    await page.click('[data-script-slot="call-rep"]');
-  });
-
-  await step('a sentence about why it matters goes into the script and is saved', async () => {
-    await page.fill('#story-input', 'My dad <b>was</b> diagnosed late.');
-    const script = await text(page, '#script-box');
-    assert.match(script, /My dad <b>was<\/b> diagnosed late\./);
-    assert.ok(!script.includes('[Add one sentence'));
-    assert.equal(await page.locator('#script-box b').count(), 0, 'typed text is shown as text, never as markup');
-    await page.click('[data-copy="script"]');
-    assert.match(await page.evaluate(() => navigator.clipboard.readText()), /^Hello, my name is \[your name\]/);
+    assert.equal(await page.locator('#action-call a[href^="tel:"]').count(), 0, 'no office numbers');
+    assert.equal(await page.locator('#action-call input, #action-call textarea').count(), 0, 'nothing to type');
+    assert.equal(await page.locator('#action-call a[target="_blank"]').count(), 1, 'one way out: the call page');
   });
 
   await step('checking off a call counts it, celebrates and can be undone', async () => {
@@ -155,13 +133,13 @@ try {
     assert.match(await text(page, '#toast'), /Next: Send a Letter/);
   });
 
-  await step('the invitation carries this page\'s address and the saved sentence', async () => {
+  await step('the invitation carries this page\'s address', async () => {
     await page.click('[data-done="letter"]');
     await page.click('[data-done="social"]');
     assert.equal(await page.getAttribute('[data-toggle="share"]', 'aria-expanded'), 'true');
     const message = await text(page, '#share-box .script__lines');
     assert.ok(message.includes(BASE));
-    assert.ok(message.includes('My dad <b>was</b> diagnosed late.'));
+    assert.ok(message.includes('[Add a line about why this matters to you.]'));
     assert.match(await page.getAttribute('#share-box a.alz-btn--primary', 'href'), /^sms:\?&body=Hi%20/);
     await page.click('[data-share-tab="email"]');
     assert.match(await page.getAttribute('#share-box a.alz-btn--primary', 'href'), /^mailto:\?subject=A%20few%20minutes/);
@@ -209,7 +187,6 @@ try {
     assert.match(await text(page, '.nudge'), /Yesterday you took 7 actions\. You.re on a 1-day streak\. Take 1 action today to keep it going\./);
     assert.match(await text(page, '#about'), /House Ways and Means Committee approved the ASAP Act by a vote of 40 to 0/);
     assert.equal(await page.getAttribute('[data-toggle="call"]', 'aria-expanded'), 'true');
-    assert.match(await text(page, '.calls'), /Representative Nicholas J\. Begich III/, 'the ZIP code is remembered');
     await page.click('[data-done="call-rep"]');
     assert.equal(await text(page, '#impact-num'), '8');
     assert.equal(Object.keys((await saved(page)).days).length, 2);
@@ -219,39 +196,22 @@ try {
   await ctx.close();
 
   // ------------------------------------------------- other kinds of visit
-  await step('a ZIP code that covers more than 1 district asks which representative', async () => {
-    const { ctx: c, page: p } = await open('2026-12-07T14:00:00-05:00', { url: `${BASE}?zip=60614`, timezoneId: 'America/New_York' });
-    await p.waitForSelector('.members__option');
-    assert.ok(await p.locator('.members__option').count() > 1);
-    assert.equal(await p.locator('#today .action__hint--note').count(), 0, 'offices are open on a Monday afternoon');
-    await p.click('.members__option:has-text("Quigley")');
-    await p.waitForSelector('.members.is-found');
-    assert.match(await text(p, '.calls'), /Representative Mike Quigley.*Senator Richard J\. Durbin.*Senator Tammy Duckworth/);
-    assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('asapPush.prefs')))).pick, 'IL5');
-    await p.click('[data-toggle="social"]');
-    assert.equal(await p.getAttribute('#action-social a.alz-btn--primary', 'href'), 'https://alzadvocacy.github.io/ASAPsocials/?zip=60614');
-    await p.click('[data-change-zip]');
-    assert.ok(await p.locator('#zip-input').count());
-    assert.match(await text(p, '.calls'), /Your representative/);
-    await c.close();
-  });
-
-  await step('an unknown ZIP code still leaves a way to call', async () => {
-    const { ctx: c, page: p } = await open('2026-12-05T12:00:00-05:00', { timezoneId: 'America/Los_Angeles' });
-    await p.fill('#zip-input', '00000');
-    await p.click('#zip-form button[type="submit"]');
-    await p.waitForSelector('.members__message');
-    assert.match(await text(p, '.members__message'), /We couldn.t find that ZIP code/);
-    assert.match(await text(p, '#action-call'), /\(202\) 224-3121/);
-    assert.match(await text(p, '#action-call .action__hint--note'), /Offices are closed right now/, 'Saturday');
-    await c.close();
-  });
-
-  await step('the District of Columbia has 1 call to make', async () => {
-    const { ctx: c, page: p } = await open('2026-12-08T11:00:00-05:00', { url: `${BASE}?zip=20001` });
-    await p.waitForSelector('.members.is-found');
+  await step('an advocate in D.C. or a territory can switch to 1 call', async () => {
+    const { ctx: c, page: p } = await open('2026-12-08T11:00:00-05:00', { timezoneId: 'America/New_York' });
+    assert.match(await text(p, '#meter'), /0 of 7 done today/);
+    await p.click('[data-one-call]');
     assert.match(await text(p, '#meter'), /0 of 5 done today/);
-    assert.match(await text(p, '.calls'), /Delegate Eleanor Holmes Norton/);
+    assert.equal(await p.locator('.callrow').count(), 1);
+    assert.equal((await p.evaluate(() => JSON.parse(localStorage.getItem('asapPush.prefs')))).oneCall, true);
+    for (const id of ['call-rep', 'letter', 'social', 'share', 'bonus']) await p.click(`[data-done="${id}"]`);
+    await p.waitForSelector('#done-dialog[open]');
+    assert.match(await text(p, '#done-dialog'), /New badge: .*Perfect Day/);
+    await p.click('#done-dialog button:has-text("Close")');
+    // Switching back to 3 calls means the day is no longer complete.
+    await p.click('[data-toggle="call"]');
+    await p.click('[data-one-call]');
+    assert.match(await text(p, '#meter'), /5 of 7 done today/);
+    assert.equal((await saved(p)).days['2026-12-08'].perfect, false);
     await c.close();
   });
 
@@ -306,7 +266,7 @@ try {
   await step('saved data that has been damaged does not break the page', async () => {
     const { ctx: c, page: p, errors: errs } = await open('2026-12-06T10:00:00-05:00', {
       record: { days: { '2026-12-05': { done: { letter: 'x', '"><img src=x onerror=alert(1)>': 5 } }, junk: 4 } },
-      prefs: { zip: '<script>', pick: 'nope', story: 42 },
+      prefs: { oneCall: '<script>', remindAt: 'nope' },
     });
     assert.equal(await text(p, '#impact-num'), '0');
     assert.match(await text(p, '#meter'), /0 of 7 done today/);

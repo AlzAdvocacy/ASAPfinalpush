@@ -1,7 +1,7 @@
 // The words advocates read. Edit them here; no other code needs to change.
 //
 // Rules of thumb for edits:
-//   - Lines marked "said to an office" end up in the call script, so every
+//   - The daily talking points are meant to be said to an office, so every
 //     fact in them needs a source. The source is noted beside each one.
 //   - [LINK] in a share message becomes the address of this page.
 //   - [First Name] and [Your Name] are left for the advocate to fill in.
@@ -48,15 +48,10 @@ export const CONTENT = {
         'Share your name + town, then make the ask.',
       ],
       button: 'Open the Call Page',
-      directTitle: 'Or Dial Each Office Yourself',
-      directIntro: 'Tap a number to call, then read the script below.',
-      switchboardIntro: 'Call the U.S. Capitol switchboard and ask for your Member’s office, then read the script below.',
-      afterHours: 'Offices are closed right now. Leave the same message as a voicemail with your name + ZIP code.',
-      scriptTitle: 'Call Script',
-      storyLabel: 'Why this matters to you (1 sentence)',
-      storyHint: 'Saved on this device only. It is added to your script and your invitations.',
-      storyPlaceholder: 'My mom was diagnosed years after her first symptoms.',
+      checkTitle: 'Check Off Each Call',
       done: 'I Made This Call',
+      oneCall: 'I live in D.C. or a U.S. territory (1 call)',
+      threeCalls: 'I have 2 senators + 1 representative (3 calls)',
     },
     letter: {
       title: 'Send a Letter',
@@ -76,7 +71,7 @@ export const CONTENT = {
       why: 'Members of Congress and their staff watch what constituents post and tag them in.',
       steps: [
         'Open the Social Post Library and pick a post.',
-        'Choose X, Facebook, LinkedIn, Instagram or Bluesky and follow the steps. Your Member of Congress is tagged for you.',
+        'Enter your ZIP code there, choose X, Facebook, LinkedIn, Instagram or Bluesky, and follow the steps. Your Member of Congress is tagged for you.',
         'Pick a different post each day.',
       ],
       button: 'Open the Social Post Library',
@@ -104,8 +99,8 @@ export const CONTENT = {
   },
 
   // --------------------------------------------------------- talking points
-  // One per day, said to an office as part of the call script. "day" is the
-  // calendar day it shows; on any other day the list is used in order.
+  // One per day, for advocates to mention on a call or add to a letter. "day"
+  // is the calendar day it shows; on any other day the list is used in order.
   talkingPoints: [
     { day: '2026-12-02', label: 'Voters are behind it', say: 'In a new bipartisan poll, 89% of midterm voters support the ASAP Act.',
       source: 'ASAP Act social media post draft, November 2026' },
@@ -129,14 +124,13 @@ export const CONTENT = {
       source: 'EoY Digital Outreach email copy, November 23, 2026' },
   ],
   talkingPointTitle: 'Today’s Talking Point',
-  talkingPointHint: 'A new one every day, already added to your call script.',
+  talkingPointHint: 'A new one every day. Mention it on your calls or add it to your letter.',
 
   // ---------------------------------------------------------- extra credit
   // One optional extra per day. "kind" decides which button it shows:
   //   reminder  jumps to the daily reminder        card   opens the impact card
   //   invite    opens the invitation messages      video  opens CONFIG.videoUrl
-  //   website   links to each member's website     x      links to each member on X
-  //   story     jumps to the "why this matters" box
+  //   find      opens CONFIG.findMembersUrl        (anything else: no button)
   // A "video" entry is skipped while CONFIG.videoUrl is empty, and the
   // fallback entry takes its place.
   bonusTitle: 'Extra Credit',
@@ -146,22 +140,22 @@ export const CONTENT = {
       steps: ['Add a reminder to your calendar so this checklist finds you every day through December 11.'] },
     { day: '2026-12-03', kind: 'video', title: 'Record a Short Video', time: '~5 minutes',
       steps: ['Start with your name + town.', 'Share why the ASAP Act matters to you.', 'Close by making the ask! (Exact language is in the script on the video page)'],
-      fallback: { kind: 'x', title: 'Comment on Your Member’s Latest Post', time: '~2 minutes',
+      fallback: { kind: '', title: 'Comment on Your Member’s Latest Post', time: '~2 minutes',
         steps: ['Find your Member of Congress on social media.', 'Reply to their most recent post and ask them to include the ASAP Act in the year-end package.'] } },
     { day: '2026-12-04', kind: 'card', title: 'Share Your Impact Card', time: '~2 minutes',
       steps: ['Save the card that shows how many actions you’ve taken.', 'Post it or text it to a friend with a link to this page.'] },
     { day: '2026-12-05', kind: 'invite', title: 'Post This Page in a Group Chat', time: '~2 minutes',
       steps: ['Pick a group that knows you: family, your Walk team, a book club or a faith group.', 'Send the invitation with a line about why this matters to you.'] },
-    { day: '2026-12-06', kind: 'story', title: 'Write Down Your Story', time: '~3 minutes',
-      steps: ['Write 1 sentence about why the ASAP Act matters to you.', 'Save it in the call action so it is in your script for tomorrow’s calls.'] },
-    { day: '2026-12-07', kind: 'website', title: 'Call Your Member’s Local Office', time: '~3 minutes',
-      steps: ['Find the local office number on your Member’s website.', 'Call and read the same script you use for the Washington office.'] },
-    { day: '2026-12-08', kind: 'x', title: 'Comment on Your Member’s Latest Post', time: '~2 minutes',
+    { day: '2026-12-06', kind: '', title: 'Write Down Your Story', time: '~3 minutes',
+      steps: ['Write 1 or 2 sentences about why the ASAP Act matters to you.', 'Keep it handy for tomorrow’s calls + your next letter.'] },
+    { day: '2026-12-07', kind: 'find', title: 'Call Your Member’s Local Office', time: '~3 minutes',
+      steps: ['Find the local office number on your Member’s website.', 'Call and make the same ask you make through the call page.'] },
+    { day: '2026-12-08', kind: '', title: 'Comment on Your Member’s Latest Post', time: '~2 minutes',
       steps: ['Find your Member of Congress on social media.', 'Reply to their most recent post and ask them to include the ASAP Act in the year-end package.'] },
     { day: '2026-12-09', kind: 'invite', title: 'Ask Someone in Another State', time: '~2 minutes',
       steps: ['Think of a friend or relative who lives in a different state.', 'Send them the invitation. Their Members of Congress hear from them, not from you.'] },
-    { day: '2026-12-10', kind: 'website', title: 'Send a Note Through Your Member’s Website', time: '~4 minutes',
-      steps: ['Open the contact form on your Member’s website.', 'Paste your call script and add your own story.'] },
+    { day: '2026-12-10', kind: 'find', title: 'Send a Note Through Your Member’s Website', time: '~4 minutes',
+      steps: ['Open the contact form on your Member’s website.', 'Ask them to include the ASAP Act in the year-end package, and add your own story.'] },
     { day: '2026-12-11', kind: 'invite', title: 'Send 1 Last Round of Invitations', time: '~3 minutes',
       steps: ['Text the invitation to 3 more folks before the day ends.'] },
   ],
@@ -238,22 +232,6 @@ export const CONTENT = {
       : 'Purple card that reads: I’m taking action every day to get the ASAP Act into Congress’s year-end package. Join me.'),
   },
 
-  // ------------------------------------------------------------- your members
-  members: {
-    title: 'Find Your Members of Congress',
-    intro: 'Enter your ZIP code to see who you’re calling, with their office numbers and a script written for each one.',
-    label: 'Your ZIP code',
-    button: 'Find My Members',
-    change: 'Change ZIP Code',
-    notFound: 'We couldn’t find that ZIP code. You can still make your calls: the call page finds your Members of Congress from your home address.',
-    choose: 'This ZIP code covers more than 1 congressional district. Choose your representative:',
-    unsure: 'Not sure? Look it up at house.gov',
-    vacant: 'Your House seat is vacant right now, so your calls go to your senators.',
-    noSenators: 'Your area has no senators, so you have 1 call to make.',
-    error: 'We couldn’t load the list of Members of Congress. You can still use the call page.',
-    privacy: 'Your ZIP code is matched on your own device and is never sent to us.',
-  },
-
   // ---------------------------------------------------------------- reminder
   reminder: {
     title: 'Get a Daily Reminder',
@@ -278,8 +256,7 @@ export const CONTENT = {
   },
 
   footer: {
-    privacy: 'Your checklist, tally, story and ZIP code are saved only on this device. Nothing you enter here is sent to us.',
-    data: 'Office phone numbers come from public records of the U.S. Congress and can change.',
+    privacy: 'Your checklist and tally are saved only on this device. Nothing you check off here is sent to us.',
     help: 'For help with what to say, reach out to your advocacy staff partner.',
   },
 };

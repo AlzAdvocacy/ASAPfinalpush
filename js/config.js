@@ -14,18 +14,17 @@ export const CONFIG = {
   lastDay: '2026-12-11',
 
   // ---------------------------------------------------------------- links
-  // Where each action sends the advocate. Leave a link as '' to switch that
-  // action off (the call action then shows office phone numbers only).
+  // Where each action sends the advocate. Leave letterUrl or socialUrl as ''
+  // to take that action off the list.
 
-  // The Association's call page: it looks up the advocate's Members of
-  // Congress, calls the advocate's phone and connects them to each office.
-  callUrl: 'https://alzimpact.org/ASAP',
+  // The Association's call page in Quorum: it looks up the advocate's Members
+  // of Congress, connects them to each office and shows the script.
+  callUrl: 'https://alz-action.quorum.us/CallASAP/',
 
   // The Association's letter page for the ASAP Act.
   letterUrl: 'https://alzimpact.org/ASAP_Act',
 
-  // The AIM Social Post Library. The advocate's ZIP code is added to the link
-  // so they do not have to type it twice.
+  // The AIM Social Post Library.
   socialUrl: 'https://alzadvocacy.github.io/ASAPsocials/',
 
   // The page where advocates record a short video for their Member of
@@ -36,14 +35,9 @@ export const CONFIG = {
   // the page is being viewed at.
   shareUrl: '',
 
-  // ---------------------------------------------------------------- phones
-  // The U.S. Capitol switchboard, shown until the advocate enters a ZIP code
-  // and whenever a member's own number is not on file.
-  switchboard: '202-224-3121',
-
-  // Where advocates can double-check their representative when a ZIP code
-  // covers more than one district.
-  findYourRepUrl: 'https://www.house.gov/representatives/find-your-representative',
+  // A page where advocates can look up their Members of Congress and their
+  // websites. Used by two of the Extra Credit actions. Leave as '' for no button.
+  findMembersUrl: 'https://www.congress.gov/members/find-your-member',
 
   // ------------------------------------------------------------- reminder
   // The time of day suggested for the daily calendar reminder (24-hour clock).

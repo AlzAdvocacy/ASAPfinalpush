@@ -96,16 +96,3 @@ export function campaignDay(today, firstDay, lastDay) {
   const phase = daysLeft < 0 ? 'after' : number < 1 ? 'before' : 'during';
   return { number, total, daysLeft, phase };
 }
-
-/**
- * Is a Washington office likely to be answering phones right now?
- * Offices generally answer on weekdays from 9 a.m. to 6 p.m. Eastern time.
- */
-export function officesOpen(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/New_York', weekday: 'short', hour: 'numeric', hourCycle: 'h23',
-  }).formatToParts(date);
-  const weekday = parts.find((p) => p.type === 'weekday').value;
-  const hour = Number(parts.find((p) => p.type === 'hour').value);
-  return !['Sat', 'Sun'].includes(weekday) && hour >= 9 && hour < 18;
-}

@@ -9,7 +9,6 @@
   },
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "build:data": "node scripts/build-data.mjs",
     "test": "node --test tests/lib.test.js",
     "test:e2e": "node tests/e2e.mjs"
   }
